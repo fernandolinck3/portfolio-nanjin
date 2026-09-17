@@ -2267,7 +2267,30 @@ function updateFader(dt) {
    candles put out one at a time until only the Screen is left burning. */
 
 /** Dark walnut: long grain drifting along the board, with cathedral figure and a few knots. */
+/**
+ * A madeira é desenhada duas vezes na vida do módulo, não cinco.
+ *
+ * `rng(90210)` é semente fixa e `bump` é o único outro argumento, então as cinco
+ * chamadas — tampo, piso e as quatro pernas — produziam dois desenhos distintos e
+ * três cópias byte a byte deles. Medido na abertura, em Chrome no M1: 504 ms em
+ * cinco chamadas, o maior bloco do módulo inteiro, à frente dos 382 ms de
+ * `reliefMaps`. Guardar o canvas derruba isso para as duas que são de fato
+ * diferentes.
+ *
+ * O que continua por chamada é a `CanvasTexture`: `repeat`, `colorSpace` e
+ * `anisotropy` são de cada material que a recebe, não do desenho. É o mesmo
+ * arranjo de `paredeTex`, pelo mesmo motivo.
+ */
+const canvasMadeira = { false: null, true: null };
 function woodTexture(bump) {
+  const t = new THREE.CanvasTexture(madeiraCanvas(!!bump));
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 1.4);
+  if (!bump) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+function madeiraCanvas(bump) {
+  if (canvasMadeira[bump]) return canvasMadeira[bump];
   const c = document.createElement('canvas'); c.width = 2048; c.height = 1024;
   const g = c.getContext('2d');
   const rnd = rng(90210);
@@ -2301,11 +2324,8 @@ function woodTexture(bump) {
       g.stroke();
     }
   }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 1.4);
-  if (!bump) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
+  canvasMadeira[bump] = c;
+  return c;
 }
 
 /** Ivory linen with a scalloped, pierced border — the cloth the instrument rests on. */
