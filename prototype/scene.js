@@ -983,18 +983,45 @@ function ornamentMask(w, h) {
   return c;
 }
 
-/** Blur the mask into a height field, then read its slope as a tangent-space normal map. */
+/**
+ * O tamanho do relevo, e o de espera.
+ *
+ * `RELIEF` é metade da Plate em cada eixo, que é onde `ENG.bevel` e `ENG.depth`
+ * foram acertados contra a referência. `RELIEF_ESPERA` é metade disso outra vez, e
+ * existe porque o mapa do topo do módulo **é jogado fora**: o primeiro `regenFace()`
+ * o refaz com a arte presente e chama `dispose()` no anterior. O mapa descartado é o
+ * segundo maior bloco da abertura, por uma imagem que o `intro` mostra pequena, longe
+ * e com a Tela apagada — ele segura a câmera na pose de abertura até `plateReady` (o
+ * `waitFor` lá embaixo). Medida a chamada em si, mediana de cinco cargas: 158 ms a
+ * 1024, 55 ms a 512. Um quarto dos pixels não é um quarto do custo — sobra a alocação
+ * do canvas e o `getImageData`, que não encolhem junto.
+ */
+const RELIEF = [TW / 2, TH / 2];
+const RELIEF_ESPERA = [TW / 4, TH / 4];
+
+/**
+ * Blur the mask into a height field, then read its slope as a tangent-space normal map.
+ *
+ * **O bisel é medido na Plate, não em pixels.** `ENG.bevel` é um raio de desfoque em
+ * pixels e `ENG.depth` multiplica um degrau de um pixel, então os dois descrevem o
+ * mesmo chanfro só enquanto a largura não muda. Em metade da resolução, o mesmo
+ * `bevel` daria um chanfro duas vezes mais largo na peça, e o mesmo `depth`, um
+ * declive duas vezes mais íngreme — dois erros que quase se cancelam e deixam um
+ * bisel errado de um jeito difícil de ver. `k` converte os dois de uma vez, e o
+ * mapa em `RELIEF_ESPERA` fica sendo o mesmo chanfro amostrado mais grosso.
+ */
 function reliefMaps(w, h) {
+  const k = w / RELIEF[0];
   const mask = ornamentMask(w, h);
   const blurC = document.createElement('canvas'); blurC.width = w; blurC.height = h;
   const b = blurC.getContext('2d');
-  b.filter = `blur(${ENG.bevel}px)`;
+  b.filter = `blur(${ENG.bevel * k}px)`;
   b.drawImage(mask, 0, 0);
   b.filter = 'none';
 
   const src = b.getImageData(0, 0, w, h).data;
   const out = b.createImageData(w, h), o = out.data;
-  const d = ENG.depth;
+  const d = ENG.depth * k;
   for (let y = 0; y < h; y++) {
     const yUp = y > 0 ? y - 1 : 0, yDn = y < h - 1 ? y + 1 : h - 1;
     for (let x = 0; x < w; x++) {
@@ -1306,7 +1333,7 @@ let maps = null;
  */
 function regenFace() {
   const m = faceMaps();
-  const r = reliefMaps(1024, 562);
+  const r = reliefMaps(...RELIEF);
 
   /* free the previous upload before dropping the reference to it */
   for (const t of [faceMat.map, faceMat.emissiveMap, faceMat.normalMap, faceMat.metalnessMap]) {
@@ -1536,7 +1563,7 @@ const chassis = new THREE.Mesh(slab(PLATE.w + .02, PLATE.d + .02, .34, .09, APER
 unit.add(chassis);
 
 /* printed face (thin decal plane just above the metal) */
-const relief = reliefMaps(1024, 562);
+const relief = reliefMaps(...RELIEF_ESPERA);
 const faceMat = new THREE.MeshPhysicalMaterial({
   /* no `map`, `emissiveMap` or `metalnessMap` yet — see `maps` above. Bare metal
      until the engraving is ready, which the boot covers. */
