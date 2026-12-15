@@ -23,3 +23,4 @@ art/*.gif
 # Notas de trabalho e material sensível vivem num repositório privado.
 # Ver o ponteiro no fim do HANDOFF.md.
 .impeccable/
+CLAUDE.local.md
